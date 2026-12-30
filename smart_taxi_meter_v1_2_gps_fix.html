@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1744a0"><title>Smart Taxi Meter</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#07111f;color:white;font-family:Arial,sans-serif}.top{background:#1744a0;padding:20px;text-align:center;font-weight:bold;font-size:22px}.sub{font-size:12px;color:#c9e6ff;letter-spacing:1px}.wrap{max-width:620px;margin:auto;padding:14px}.status,.panel,.tile,.settings{background:#13243d;border:1px solid #29466c;border-radius:16px;padding:14px;margin-bottom:13px}.status{font-size:13px;display:flex;justify-content:space-between}.dot{color:#41e6b3}.meter{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:7px;align-items:center}.label{font-size:11px;color:#a9c4da;font-weight:bold}.v{font-size:20px;color:#48efd5;font-weight:bold;margin:7px 0}.circle{border:3px double #b8d6e8;border-radius:50%;aspect-ratio:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}.fare{font-size:clamp(28px,8vw,42px);color:#48efd5;font-weight:900;margin:7px 0}.small{font-size:11px;color:#a9c4da;line-height:1.5}.right{text-align:right}button{border:0;border-radius:12px;padding:16px 8px;color:white;background:#159b9b;font-size:15px;font-weight:bold;width:100%;margin-top:9px}button.red{background:#d64e6d}button.blue{background:#31547e}button:disabled{opacity:.4}.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tile{margin:0}.tile b{display:block;margin-top:7px;font-size:18px}.settings h3{margin:0 0 12px;font-size:15px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{font-size:12px;color:#bdd0e1}input{width:100%;padding:11px;margin-top:6px;border:1px solid #47617e;border-radius:9px;background:#071426;color:white;font-size:16px}.note{text-align:center;color:#9eb3c9;font-size:12px;line-height:1.5}.footer{text-align:center;color:#728aa7;font-size:11px;padding:12px}
+</style></head><body>
+<header class="top"><div class="sub">SMART METER • PHONE GPS</div>TAXI METER</header>
+<main class="wrap">
+<div class="status"><span><b class="dot" id="dot">●</b> <span id="status">READY — Trip not started</span></span><span id="gps">GPS: OFF</span></div>
+<section class="panel"><div class="meter">
+<div><div class="label">DISTANCE</div><div class="v" id="distance">0.000</div><div class="small">km</div><div class="label" style="margin-top:17px">TRAVEL TIME</div><div class="v" id="travel">00:00:00</div></div>
+<div class="circle"><div class="label">TOTAL AMOUNT</div><div class="fare" id="fare">₱0.00</div><div class="small">PHP</div></div>
+<div class="right"><div class="label">CURRENT RATE</div><div class="v" id="rateView">15.00</div><div class="small">PHP / km</div><div class="label" style="margin-top:17px">WAITING TIME</div><div class="v" id="waiting">00:00:00</div><div class="small">Waiting fee: Free</div></div>
+</div><div class="actions"><button id="start">▶ START TRIP</button><button class="red" id="end" disabled>■ END TRIP</button></div><div class="actions"><button class="blue" id="reset" disabled>RESET METER</button><button class="blue" id="pause" disabled>PAUSE GPS</button></div></section>
+<div class="tiles"><div class="tile"><div class="label">BASE FARE</div><b id="baseView">₱65.00</b></div><div class="tile"><div class="label">DISTANCE FARE</div><b id="distanceFare">₱0.00</b></div><div class="tile"><div class="label">TIME FARE (₱2 / 60 SEC)</div><b id="timeFare">₱0.00</b></div></div>
+<section class="settings"><h3>FARE SETTINGS</h3><div class="fields"><label>Base fare (₱)<input id="base" type="number" min="0" step=".01" value="65"></label><label>Rate per km (₱)<input id="perKm" type="number" min="0" step=".01" value="15"></label></div><p class="small">Default values based on your taxi meter photo. Edit if your official fare tariff is different.</p></section>
+<p class="note">Time charge: ₱2.00 bawat buong 60 segundo ng biyahe (kasama ang oras habang naka-pause ang GPS).</p><p class="note">Pahintulutan ang Location/GPS kapag tinanong. Mas maayos ang sukat kapag malinaw ang GPS signal at nasa labas ang cellphone.</p>
+<p class="note"><b>Paalaala:</b> Personal/demo GPS meter ito, hindi certified o kapalit ng opisyal na taxi meter. Puwedeng mag-iba ang distance dahil sa GPS accuracy.</p>
+</main><div class="footer">SMART TAXI METER • PHONE APP</div>
+<script>
+const $=x=>document.getElementById(x);let running=false,paused=false,watch=null,startAt=0,elapsedBefore=0,last=null,km=0,tick=null;
+const rad=x=>x*Math.PI/180;function dist(a,b){let d1=rad(b.lat-a.lat),d2=rad(b.lon-a.lon),q=Math.sin(d1/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(d2/2)**2;return 6371*2*Math.asin(Math.sqrt(q))}
+function cash(n){return '₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2})}function elapsed(){return elapsedBefore+(running&&!paused?Date.now()-startAt:0)}
+function clock(ms){let s=Math.floor(ms/1000);return [Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(x=>String(x).padStart(2,'0')).join(':')}
+function draw(){let base=Math.max(0,+$('base').value||0),rate=Math.max(0,+$('perKm').value||0),df=km*rate,mins=Math.floor(elapsed()/60000),timeFee=mins*2,total=(running||km>0||elapsedBefore>0?base+df+timeFee:0);$('distance').textContent=km.toFixed(3);$('fare').textContent=cash(total);$('distanceFare').textContent=cash(df);$('baseView').textContent=cash(base);$('rateView').textContent=rate.toFixed(2);$('travel').textContent=clock(elapsed());$('waiting').textContent=clock(elapsed());$('timeFare').textContent=cash(timeFee)}
+function stopGPS(){if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}}
+function gpsErr(e){
+  stopGPS();
+  if(e.code===1){$('gps').textContent='GPS: ALLOW LOCATION';$('status').textContent='Payagan ang Location permission sa browser settings'}
+  else if(e.code===2){$('gps').textContent='GPS: NO SIGNAL';$('status').textContent='Walang GPS signal — lumipat sa lugar na open sky'}
+  else if(e.code===3){$('gps').textContent='GPS: TIMEOUT';$('status').textContent='Naghahanap pa ng GPS — subukan muli'}
+  else{$('gps').textContent='GPS: UNAVAILABLE';$('status').textContent='Hindi ma-access ang GPS'}
+}
+function startGPS(){
+  if(!navigator.geolocation){$('gps').textContent='GPS: NOT SUPPORTED';$('status').textContent='Buksan sa Chrome at payagan ang Location';return}
+  if(!window.isSecureContext){$('gps').textContent='GPS: HTTPS REQUIRED';$('status').textContent='GPS kailangan ng HTTPS o localhost';return}
+  $('gps').textContent='GPS: SEARCHING…';
+  $('status').textContent='Humihingi ng GPS location…';
+  navigator.geolocation.getCurrentPosition(p=>{
+    const a={lat:p.coords.latitude,lon:p.coords.longitude};
+    last=a;
+    $('gps').textContent='GPS: '+Math.round(p.coords.accuracy)+' m';
+    $('status').textContent='TRIP IN PROGRESS';
+    watch=navigator.geolocation.watchPosition(pos=>{
+      const next={lat:pos.coords.latitude,lon:pos.coords.longitude};
+      $('gps').textContent='GPS: '+Math.round(pos.coords.accuracy)+' m';
+      if(pos.coords.accuracy<=35){
+        if(last){
+          const d=dist(last,next);
+          if(d>=0.003&&d<0.15)km+=d;
+        }
+        last=next;
+        draw();
+      }
+    },gpsErr,{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  },gpsErr,{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+}
+$('start').onclick=()=>{running=true;paused=false;startAt=Date.now();$('status').textContent='TRIP IN PROGRESS';$('start').disabled=true;$('end').disabled=false;$('pause').disabled=false;startGPS();tick=setInterval(draw,500)};
+$('end').onclick=()=>{elapsedBefore=elapsed();running=false;paused=false;stopGPS();clearInterval(tick);$('status').textContent='TRIP COMPLETED';$('end').disabled=true;$('pause').disabled=true;$('reset').disabled=false;draw()};
+$('pause').onclick=()=>{if(!paused){elapsedBefore=elapsed();paused=true;stopGPS();$('pause').textContent='RESUME GPS';$('status').textContent='GPS PAUSED'}else{paused=false;startAt=Date.now();last=null;startGPS();$('pause').textContent='PAUSE GPS'}};
+$('reset').onclick=()=>{km=0;elapsedBefore=0;last=null;$('status').textContent='READY — Trip not started';$('gps').textContent='GPS: OFF';$('start').disabled=false;$('reset').disabled=true;draw()};
+$('base').oninput=draw;$('perKm').oninput=draw;draw();
+</script></body></html>
